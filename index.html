@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Quiz: Dativ vs Akkusativ — Nhóm mẫu + 3 cách chia</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f6f8fa;color:#111;margin:12px}
+.wrap{max-width:980px;margin:12px auto;background:#fff;padding:18px;border-radius:10px;box-shadow:0 6px 18px rgba(20,20,40,0.06)}
+h1{text-align:center;margin:6px 0 12px;font-size:20px}
+.sample{background:#eef6ff;padding:10px;border-radius:8px;margin-bottom:8px}
+.block{border:1px solid #eee;padding:10px;border-radius:8px;margin-bottom:12px;background:#fff}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.timer{margin-left:auto;font-weight:700}
+.label{font-weight:700;margin-bottom:6px}
+.sub{margin-left:6px;color:#555;margin-bottom:6px}
+input[type="text"]{width:100%;padding:8px;border:1px solid #cfcfd3;border-radius:6px;font-size:15px}
+button{background:#0b84ff;color:white;border:none;padding:10px 14px;border-radius:8px;font-size:15px;cursor:pointer}
+.btn-danger{background:#d23f31}
+.small{font-size:13px;color:#555}
+.result{margin-top:12px;padding:10px;border-radius:8px;background:#f8fafc;white-space:pre-wrap;font-family:monospace}
+.correct{color:green;font-weight:700}
+.wrong{color:#c53030;font-weight:700}
+.note{font-size:13px;color:#444;margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr;gap:8px}
+@media(min-width:900px){ .grid{grid-template-columns:1fr 1fr} }
+.meta{color:#666;font-size:13px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Quiz: Phân biệt Dativ &amp; Akkusativ — Mẫu + 3 cách chia</h1>
+  <div class="note">
+    Mỗi "mẫu" (1 câu gốc) sẽ hiển thị phía trên. Dưới mỗi mẫu có 3 cách chia khác nhau:
+    <ul>
+      <li><strong>NN</strong> — nhập: <em>Dativ, Akkusativ</em> (dùng danh từ đã chia).</li>
+      <li><strong>PN</strong> — nhập: <em>Dativ, Akkusativ</em> (1 trong 2 là đại từ).</li>
+      <li><strong>PP</strong> — nhập: <em>Akkusativ, Dativ</em> (2 đại từ; lưu ý thứ tự Akk trước Dat).</li>
+    </ul>
+    Hết 60 phút trang tự nộp. Bạn có thể bấm "Làm lại bộ mới" để random lại 20 mẫu khác (tổng 60 câu).
+  </div>
+
+  <div class="row">
+    <div class="small">Làm theo hướng dẫn dưới mỗi ô nhập.</div>
+    <div class="timer" id="timerEl">60:00</div>
+  </div>
+
+  <div id="blocks" class="grid"></div>
+
+  <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+    <button id="submitBtn" type="button">Nộp bài</button>
+    <button id="retryBtn" type="button" class="btn-danger">Làm lại bộ mới</button>
+    <div class="small">Kết quả sẽ xuất hiện sau khi nộp.</div>
+  </div>
+
+  <div id="after" style="display:none" class="result"></div>
+</div>
+
+<script>
+// Data
+const nouns = [
+  {word:"Mann", g:"m"}, {word:"Frau", g:"f"}, {word:"Kind", g:"n"},
+  {word:"Buch", g:"n"}, {word:"Ball", g:"m"}, {word:"Blume", g:"f"},
+  {word:"Auto", g:"n"}, {word:"Tisch", g:"m"}, {word:"Tür", g:"f"},
+  {word:"Hund", g:"m"}, {word:"Katze", g:"f"}, {word:"Haus", g:"n"},
+  {word:"Freund", g:"m"}, {word:"Freundin", g:"f"}, {word:"Brief", g:"m"},
+  {word:"Geschenk", g:"n"}, {word:"Foto", g:"n"}, {word:"Stuhl", g:"m"},
+  {word:"Lampe", g:"f"}, {word:"Schlüssel", g:"m"}, {word:"Tasche", g:"f"},
+  {word:"Spiel", g:"n"}, {word:"Karte", g:"f"}, {word:"Kuchen", g:"m"}, {word:"Eltern", g:"pl"}
+];
+const subjects = ["Thomas","Anna","Der Lehrer","Die Frau","Der Mann","Die Mutter","Der Junge","Maria","Peter","Lisa"];
+const verbs = ["geben","schenken","zeigen","erklären","bringen","leihen","schicken","bestellen","erzählen","kaufen","holen","schreiben"];
+
+// articles & pronouns
+function datArt(g){ return g==="m" ? "dem" : (g==="f" ? "der" : (g==="n" ? "dem" : "den")); }
+function accArt(g){ return g==="m" ? "den" : (g==="f" ? "die" : (g==="n" ? "das" : "die")); }
+const pronMap = {
+  "m": {nom:"er", acc:"ihn", dat:"ihm"},
+  "f": {nom:"sie", acc:"sie", dat:"ihr"},
+  "n": {nom:"es", acc:"es", dat:"ihm"},
+  "pl":{nom:"sie", acc:"sie", dat:"ihnen"}
+};
+
+function rand(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+// Build 20 base sentences
+function makeBase(){
+  const subj = rand(subjects);
+  const verb = rand(verbs);
+  let a = rand(nouns);
+  let b = rand(nouns);
+  while(b.word === a.word) b = rand(nouns);
+  return {subj, verb, datN:a, accN:b};
+}
+
+function buildBlocks(){
+  const bases = [];
+  while(bases.length < 20){
+    const b = makeBase();
+    // avoid exact duplicate base combos where possible
+    if(!bases.some(x=> x.datN.word===b.datN.word && x.accN.word===b.accN.word && x.verb===b.verb)) bases.push(b);
+  }
+  const blocks = [];
+  bases.forEach((base, bi)=>{
+    // Create 3 variants for this base
+    // NN: expected = datArticle + datN, accArticle + accN (user must input dat, acc)
+    const nn = {
+      type:"NN",
+      prompt:`${base.subj} ${base.verb} ${base.datN.word} ${base.accN.word}.`,
+      expected:`${datArt(base.datN.g)} ${base.datN.word}, ${accArt(base.accN.g)} ${base.accN.word}`,
+      note:"Nhập: Dativ + Akkusativ (danh từ đã chia)"
+    };
+    // PN: randomly replace either Dativ or Akkusativ with pronoun base form in prompt
+    let pn;
+    if(Math.random() < 0.5){
+      const p = pronMap[base.datN.g]; // replace dat with pronoun base (nom form shown)
+      pn = {
+        type:"PN",
+        prompt:`${base.subj} ${base.verb} ${p.nom} ${base.accN.word}.`,
+        expected:`${p.dat}, ${accArt(base.accN.g)} ${base.accN.word}`,
+        note:"Nhập: Dativ + Akkusativ (đại từ ở Dativ)"
+      };
+    } else {
+      const p = pronMap[base.accN.g];
+      pn = {
+        type:"PN",
+        prompt:`${base.subj} ${base.verb} ${base.datN.word} ${p.nom}.`,
+        expected:`${datArt(base.datN.g)} ${base.datN.word}, ${p.acc}`,
+        note:"Nhập: Dativ + Akkusativ (đại từ ở Akkusativ)"
+      };
+    }
+    // PP: both pronouns; prompt shows nom forms (er/sie/es...) as base to be inflected by user
+    const accP = pronMap[base.accN.g];
+    const datP = pronMap[base.datN.g];
+    const pp = {
+      type:"PP",
+      prompt:`${base.subj} ${base.verb} ${accP.nom} ${datP.nom}.`,
+      expected:`${accP.acc}, ${datP.dat}`,
+      note:"Nhập: 2 đại từ (Akkusativ trước, Dativ sau)"
+    };
+    blocks.push({base: `${base.subj} ${base.verb} ${base.datN.word} ${base.accN.word}.`, variants:[nn,pn,pp]});
+  });
+  return blocks;
+}
+
+// render blocks grouped: each block shows sample + 3 variant input fields
+let blocks = buildBlocks();
+const blocksEl = document.getElementById('blocks');
+function renderBlocks(){
+  blocksEl.innerHTML = '';
+  blocks.forEach((bl, bi)=>{
+    const container = document.createElement('div');
+    container.className = 'block';
+    container.innerHTML = `<div class="sample"><span class="label">Mẫu ${bi+1}:</span> <strong>${bl.base}</strong></div>`;
+    bl.variants.forEach((v, vi)=>{
+      const idx = bi*3 + vi; // global index 0..59
+      const part = document.createElement('div');
+      part.innerHTML = `
+        <div class="label">${idx+1}. [${v.type}] <span class="sub">${v.prompt}</span></div>
+        <div class="sub">${v.note}</div>
+        <div style="margin-top:6px"><input data-idx="${idx}" placeholder="Nhập đáp án (ví dụ: dem Mann, das Buch)"></div>
+      `;
+      container.appendChild(part);
+    });
+    blocksEl.appendChild(container);
+  });
+}
+renderBlocks();
+
+// timer 60 minutes
+let timeLeft = 60*60;
+const timerEl = document.getElementById('timerEl');
+function formatTime(s){ const m = String(Math.floor(s/60)).padStart(2,'0'); const ss = String(s%60).padStart(2,'0'); return `${m}:${ss}`;}
+timerEl.innerText = formatTime(timeLeft);
+let timerInterval = setInterval(()=>{
+  timeLeft--; timerEl.innerText = formatTime(timeLeft);
+  if(timeLeft<=0){ clearInterval(timerInterval); submitQuiz(); }
+},1000);
+
+// normalize & compare
+function normalize(s){ return s.trim().toLowerCase().replace(/\s+/g,' ').replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss'); }
+
+// build flat expected list (total 60)
+function buildExpected(){
+  const arr = [];
+  blocks.forEach(bl=>{
+    bl.variants.forEach(v=> arr.push(v.expected));
+  });
+  return arr;
+}
+let expectedList = buildExpected();
+
+// submit
+document.getElementById('submitBtn').addEventListener('click', submitQuiz);
+let submitted=false;
+function submitQuiz(){
+  if(submitted) return;
+  submitted = true;
+  clearInterval(timerInterval);
+  // disable inputs
+  document.querySelectorAll('input').forEach(i=>i.disabled=true);
+  document.getElementById('submitBtn').disabled=true;
+  // grading
+  let correct = 0;
+  let details = '';
+  const expected = expectedList;
+  for(let i=0;i<expected.length;i++){
+    const inp = document.querySelector(`input[data-idx="${i}"]`);
+    const val = inp ? inp.value : '';
+    const normUser = normalize(val.replace(/,/g,', '));
+    const normExp = normalize(expected[i]);
+    const ok = normUser === normExp;
+    if(ok){ correct++; if(inp) inp.style.borderColor='green'; details += `${i+1}. ✔ đúng\n  Bạn: ${val}\n  Đáp án: ${expected[i]}\n\n`; }
+    else{ if(inp) inp.style.borderColor='#c53030'; details += `${i+1}. ✘ sai\n  Bạn: ${val||'(trống)'}\n  Đáp án: ${expected[i]}\n\n`; }
+  }
+  const after = document.getElementById('after');
+  after.style.display = 'block';
+  after.innerText = `Bạn trả lời đúng ${correct}/${expected.length}\n\n` + details;
+  window.scrollTo(0,document.body.scrollHeight);
+}
+
+// retry: rebuild blocks and reset
+document.getElementById('retryBtn').addEventListener('click', ()=>{
+  if(!confirm('Bạn có muốn tạo bộ mới? (60 câu ngẫu nhiên sẽ được tạo lại)')) return;
+  clearInterval(timerInterval);
+  blocks = buildBlocks();
+  renderBlocks();
+  expectedList = buildExpected();
+  // reset timer
+  timeLeft = 60*60;
+  timerEl.innerText = formatTime(timeLeft);
+  timerInterval = setInterval(()=>{ timeLeft--; timerEl.innerText = formatTime(timeLeft); if(timeLeft<=0){ clearInterval(timerInterval); submitQuiz(); } },1000);
+  // reset UI
+  document.getElementById('after').style.display='none';
+  document.getElementById('submitBtn').disabled=false;
+  submitted=false;
+});
+</script>
+</body>
+</html>
